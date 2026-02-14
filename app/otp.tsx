@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Text, TextInp
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from '../src/styles/otp.styles';
 import { getApiBaseUrl } from '../src/utils/api';
+import { saveSession } from '../src/utils/session';
 
 export default function OtpScreen() {
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -60,6 +61,14 @@ export default function OtpScreen() {
 
             console.log('Login Result:', response.data);
 
+            // Save session to AsyncStorage
+            const userData = {
+                name: response.data.user.name,
+                userId: response.data.user.id,
+                phone: response.data.user.phone
+            };
+            await saveSession(userData);
+
             // Request Location Permission
             const { status } = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
@@ -68,11 +77,7 @@ export default function OtpScreen() {
 
             router.replace({
                 pathname: '/dashboard',
-                params: {
-                    name: response.data.user.name,
-                    userId: response.data.user.id,
-                    phone: response.data.user.phone
-                }
+                params: userData
             });
 
         } catch (error: any) {

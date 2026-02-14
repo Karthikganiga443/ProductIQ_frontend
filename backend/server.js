@@ -38,15 +38,14 @@ const initDb = async () => {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS product_scans (
         id SERIAL PRIMARY KEY,
+        user_name TEXT,
         user_phone TEXT NOT NULL,
         product_name TEXT,
+        query TEXT,
         category TEXT,
-        latitude DOUBLE PRECISION,
-        longitude DOUBLE PRECISION,
         city TEXT,
         state TEXT,
         country TEXT,
-        analysis_result JSONB,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
@@ -308,18 +307,26 @@ FINAL REMINDER: NO DOLLARS. USE ₹ ONLY.
 // ================= SAVE SCAN =================
 
 app.post("/api/save-scan", async (req, res) => {
-  const { phone, productName, category, latitude, longitude, city, state, country, analysisResult } = req.body;
+  const { name, phone, productName, query, category, city, state, country, analysisResult } = req.body;
 
   if (!phone) {
     return res.status(400).json({ error: "User phone is required" });
   }
 
   try {
-    await pool.query(
-      "INSERT INTO product_scans (user_phone, product_name, category, latitude, longitude, city, state, country, analysis_result) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-      [phone, productName, category, latitude, longitude, city, state, country, JSON.stringify(analysisResult)]
+    // Get count for this user to create sequence 1. 2. 3.
+    const countRes = await pool.query(
+      "SELECT COUNT(*) FROM product_scans WHERE user_phone = $1",
+      [phone]
     );
-    res.json({ success: true, message: "Scan saved with geo-location" });
+    const scanCount = parseInt(countRes.rows[0].count) + 1;
+    const sequentialName = `${scanCount}. ${productName || "Product"}`;
+
+    await pool.query(
+      "INSERT INTO product_scans (user_name, user_phone, product_name, query, category, city, state, country) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [name, phone, sequentialName, query, category, city, state, country]
+    );
+    res.json({ success: true, message: "Scan saved successfully", orderNumber: scanCount });
   } catch (e) {
     console.error("Save scan error:", e);
     res.status(500).json({ error: "Failed to save scan" });

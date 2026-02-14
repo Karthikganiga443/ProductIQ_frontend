@@ -1,11 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from '../src/styles/login.styles';
+import { getSession } from '../src/utils/session';
 
 export default function EntryPoint() {
+    const router = useRouter();
     const [showSplash, setShowSplash] = useState(true);
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const scaleAnim = useRef(new Animated.Value(0.8)).current;
@@ -53,8 +55,30 @@ export default function EntryPoint() {
         animateDots(dot2, 200);
         animateDots(dot3, 400);
 
-        const timer = setTimeout(() => {
-            setShowSplash(false);
+        const checkSession = async () => {
+            try {
+                const session = await getSession();
+                if (session) {
+                    // Give splash screen some time to show
+                    setTimeout(() => {
+                        router.replace({
+                            pathname: '/dashboard',
+                            params: session as any
+                        });
+                    }, 2000);
+                    return true;
+                }
+            } catch (e) {
+                console.error('Failed to check session:', e);
+            }
+            return false;
+        };
+
+        const timer = setTimeout(async () => {
+            const hasSession = await checkSession();
+            if (!hasSession) {
+                setShowSplash(false);
+            }
         }, 3000);
 
         return () => clearTimeout(timer);
@@ -115,9 +139,26 @@ export default function EntryPoint() {
     return <LoginScreen />;
 }
 
+const COUNTRIES = [
+    { name: 'India', code: '+91', flag: '🇮🇳' },
+    { name: 'USA', code: '+1', flag: '🇺🇸' },
+    { name: 'UK', code: '+44', flag: '🇬🇧' },
+    { name: 'Canada', code: '+1', flag: '🇨🇦' },
+    { name: 'Australia', code: '+61', flag: '🇦🇺' },
+    { name: 'Germany', code: '+49', flag: '🇩🇪' },
+    { name: 'France', code: '+33', flag: '🇫🇷' },
+    { name: 'Japan', code: '+81', flag: '🇯🇵' },
+    { name: 'China', code: '+86', flag: '🇨🇳' },
+    { name: 'Brazil', code: '+55', flag: '🇧🇷' },
+    { name: 'Russia', code: '+7', flag: '🇷🇺' },
+    { name: 'South Korea', code: '+82', flag: '🇰🇷' },
+];
+
 function LoginScreen() {
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
+    const [countryCode, setCountryCode] = useState('+91');
+    const [showCountryPicker, setShowCountryPicker] = useState(false);
     const [loading, setLoading] = useState(false);
     const router = useRouter();
 
@@ -126,6 +167,8 @@ function LoginScreen() {
             Alert.alert('Error', 'Please enter both name and phone number');
             return;
         }
+
+        const fullPhone = `${countryCode} ${phone}`;
 
         setLoading(true);
         // Simulate API call delay
@@ -136,11 +179,24 @@ function LoginScreen() {
                 pathname: '/otp',
                 params: {
                     name,
-                    phone
+                    phone: fullPhone
                 }
             });
         }, 1000); // 1 second delay to simulate network
     };
+
+    const renderCountryItem = ({ item }: { item: typeof COUNTRIES[0] }) => (
+        <TouchableOpacity
+            style={styles.modalItem}
+            onPress={() => {
+                setCountryCode(item.code);
+                setShowCountryPicker(false);
+            }}
+        >
+            <Text style={{ fontSize: 24 }}>{item.flag}</Text>
+            <Text style={styles.modalItemText}>{item.name} ({item.code})</Text>
+        </TouchableOpacity>
+    );
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: '#0f172a' }}>
@@ -190,14 +246,22 @@ function LoginScreen() {
 
                             <View style={styles.inputWrapper}>
                                 <Text style={styles.label}>Phone Number</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="+91 00000 00000"
-                                    placeholderTextColor="#64748b"
-                                    keyboardType="phone-pad"
-                                    value={phone}
-                                    onChangeText={setPhone}
-                                />
+                                <View style={styles.phoneInputContainer}>
+                                    <TouchableOpacity
+                                        style={styles.countryButton}
+                                        onPress={() => setShowCountryPicker(true)}
+                                    >
+                                        <Text style={styles.countryButtonText}>{countryCode}</Text>
+                                    </TouchableOpacity>
+                                    <TextInput
+                                        style={styles.phoneInput}
+                                        placeholder="00000 00000"
+                                        placeholderTextColor="#64748b"
+                                        keyboardType="phone-pad"
+                                        value={phone}
+                                        onChangeText={setPhone}
+                                    />
+                                </View>
                             </View>
 
                             <TouchableOpacity
@@ -222,6 +286,31 @@ function LoginScreen() {
                     </LinearGradient>
                 </ScrollView>
             </KeyboardAvoidingView>
+
+            <Modal
+                visible={showCountryPicker}
+                animationType="slide"
+                transparent={true}
+                onRequestClose={() => setShowCountryPicker(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContent}>
+                        <Text style={styles.modalTitle}>Select Country Code</Text>
+                        <FlatList
+                            data={COUNTRIES}
+                            keyExtractor={(item) => item.code + item.name}
+                            renderItem={renderCountryItem}
+                            showsVerticalScrollIndicator={false}
+                        />
+                        <TouchableOpacity
+                            style={styles.closeButton}
+                            onPress={() => setShowCountryPicker(false)}
+                        >
+                            <Text style={styles.closeButtonText}>Close</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

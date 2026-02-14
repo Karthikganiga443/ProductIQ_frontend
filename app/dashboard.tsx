@@ -10,10 +10,13 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from '../src/styles/dashboard.styles';
 import { getApiBaseUrl } from '../src/utils/api';
+import { clearSession, getSession } from '../src/utils/session';
 
 export default function DashboardScreen() {
     const router = useRouter();
-    const { name, phone } = useLocalSearchParams();
+    const { name: paramName, phone: paramPhone } = useLocalSearchParams();
+    const [name, setName] = useState<string>((paramName as string) || '');
+    const [phone, setPhone] = useState<string>((paramPhone as string) || '');
     const [images, setImages] = useState<string[]>([]);
     const [asking, setAsking] = useState(false);
     const [answer, setAnswer] = useState<any | null>(null);
@@ -22,6 +25,20 @@ export default function DashboardScreen() {
     const [address, setAddress] = useState<{ city: string; state: string; country: string } | null>(null);
 
     useEffect(() => {
+        const loadSession = async () => {
+            if (!name || !phone) {
+                try {
+                    const session = await getSession();
+                    if (session) {
+                        setName(session.name);
+                        setPhone(session.phone);
+                    }
+                } catch (e) {
+                    console.error('Failed to load session in dashboard:', e);
+                }
+            }
+        };
+        loadSession();
         fetchCurrentLocation();
     }, []);
 
@@ -59,7 +76,10 @@ export default function DashboardScreen() {
                 {
                     text: 'Logout',
                     style: 'destructive',
-                    onPress: () => router.replace('/')
+                    onPress: async () => {
+                        await clearSession();
+                        router.replace('/');
+                    }
                 }
             ]
         );
@@ -139,8 +159,10 @@ export default function DashboardScreen() {
                 // Save to DB with location and address
                 const apiUrl = getApiBaseUrl();
                 await axios.post(`${apiUrl}/api/save-scan`, {
+                    name,
                     phone,
                     productName: parsed.product_description?.name,
+                    query: extraInfo,
                     category: parsed.product_description?.category,
                     latitude: location?.coords.latitude,
                     longitude: location?.coords.longitude,

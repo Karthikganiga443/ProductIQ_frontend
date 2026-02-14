@@ -32,21 +32,22 @@ function getDevHost(): string | null {
 }
 
 export function getApiBaseUrl(): string {
-    // Prefer the same host Metro uses (e.g. 192.168.29.12) so the phone can reach the backend
-    const host = getDevHost();
-    if (host) {
-        const url = `http://${host}:${API_PORT}`;
-        if (__DEV__) console.log('[API] Using backend URL (Metro host):', url);
-        return url;
-    }
-
+    // 1) First priority: Use the environment variable if manually set
     if (process.env.EXPO_PUBLIC_API_URL) {
         const url = process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
         if (__DEV__) console.log('[API] Using backend URL (.env):', url);
         return url;
     }
 
-    // Emulator / simulator fallbacks
+    // 2) Second priority: Auto-detect host from Metro (handy for local Wi-Fi development)
+    const host = getDevHost();
+    if (host) {
+        const url = `http://${host}:${API_PORT}`;
+        if (__DEV__) console.log('[API] Using backend URL (Metro host detection):', url);
+        return url;
+    }
+
+    // 3) Fallbacks for emulators
     if (Platform.OS === 'android') {
         return `http://10.0.2.2:${API_PORT}`;
     }
