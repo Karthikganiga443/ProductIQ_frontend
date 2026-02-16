@@ -31,9 +31,21 @@ const initDb = async () => {
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
         phone TEXT UNIQUE NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        latitude TEXT,
+        longitude TEXT,
+        city TEXT,
+        state TEXT,
+        country TEXT
       )
     `);
+    
+    // Add columns if they don't exist (for existing DBs)
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS latitude TEXT");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS longitude TEXT");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS state TEXT");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS country TEXT");
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS product_scans (
@@ -225,7 +237,7 @@ app.post("/api/send-otp", async (req, res) => {
 
 // Verify OTP and Login/Signup
 app.post("/api/verify-otp", async (req, res) => {
-  const { phone, otp, name } = req.body;
+  const { phone, otp, name, location, address } = req.body;
 
   if (!phone || !otp) {
     return res.status(400).json({ error: "Phone and OTP required" });
@@ -246,6 +258,13 @@ app.post("/api/verify-otp", async (req, res) => {
     // Delete used OTP
     await pool.query("DELETE FROM otps WHERE id = $1", [otpRes.rows[0].id]);
 
+    // Prepare location data
+    const lat = location?.latitude ? String(location.latitude) : null;
+    const lon = location?.longitude ? String(location.longitude) : null;
+    const city = address?.city || null;
+    const state = address?.state || null;
+    const country = address?.country || null;
+
     // Check user
     const existing = await pool.query(
       "SELECT * FROM users WHERE phone=$1",
@@ -253,9 +272,20 @@ app.post("/api/verify-otp", async (req, res) => {
     );
 
     if (existing.rows.length > 0) {
+      // Update location for existing user
+      if (lat || lon || city || state || country) {
+         await pool.query(
+           "UPDATE users SET latitude = COALESCE($1, latitude), longitude = COALESCE($2, longitude), city = COALESCE($3, city), state = COALESCE($4, state), country = COALESCE($5, country) WHERE phone = $6",
+           [lat, lon, city, state, country, phone]
+         );
+      }
+      
+      // Fetch updated user
+      const updatedUser = await pool.query("SELECT * FROM users WHERE phone=$1", [phone]);
+      
       return res.json({
         message: "Login successful",
-        user: existing.rows[0],
+        user: updatedUser.rows[0],
         isNew: false,
       });
     }
@@ -266,8 +296,8 @@ app.post("/api/verify-otp", async (req, res) => {
     const userName = name || "User"; 
 
     const created = await pool.query(
-      "INSERT INTO users(name, phone) VALUES($1,$2) RETURNING *",
-      [userName, phone]
+      "INSERT INTO users(name, phone, latitude, longitude, city, state, country) VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING *",
+      [userName, phone, lat, lon, city, state, country]
     );
 
     return res.status(201).json({
@@ -284,7 +314,7 @@ app.post("/api/verify-otp", async (req, res) => {
 
 // Legacy/Direct Login (Optional: keep for dev bypass if needed, or remove)
 app.post("/api/login", async (req, res) => {
-  const { name, phone } = req.body;
+  const { name, phone, location, address } = req.body;
   // ... (keeping existing logic for backward compatibility if needed, or can be removed)
   // For this task, we can keep it as a fallback or just use it internally.
   // Actually, let's leave it as is, but the frontend will use verify-otp now.
@@ -293,22 +323,38 @@ app.post("/api/login", async (req, res) => {
   }
 
   try {
+    // Prepare location data
+    const lat = location?.latitude ? String(location.latitude) : null;
+    const lon = location?.longitude ? String(location.longitude) : null;
+    const city = address?.city || null;
+    const state = address?.state || null;
+    const country = address?.country || null;
+
     const existing = await pool.query(
       "SELECT * FROM users WHERE phone=$1",
       [phone]
     );
 
     if (existing.rows.length > 0) {
+      // Update location
+      if (lat || lon || city || state || country) {
+         await pool.query(
+           "UPDATE users SET latitude = COALESCE($1, latitude), longitude = COALESCE($2, longitude), city = COALESCE($3, city), state = COALESCE($4, state), country = COALESCE($5, country) WHERE phone = $6",
+           [lat, lon, city, state, country, phone]
+         );
+      }
+      const updatedUser = await pool.query("SELECT * FROM users WHERE phone=$1", [phone]);
+      
       return res.json({
         message: "Login successful",
-        user: existing.rows[0],
+        user: updatedUser.rows[0],
         isNew: false,
       });
     }
 
     const created = await pool.query(
-      "INSERT INTO users(name, phone) VALUES($1,$2) RETURNING *",
-      [name, phone]
+      "INSERT INTO users(name, phone, latitude, longitude, city, state, country) VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING *",
+      [name, phone, lat, lon, city, state, country]
     );
 
     return res.status(201).json({

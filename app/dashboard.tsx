@@ -10,42 +10,102 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from '../src/styles/dashboard.styles';
 import { getApiBaseUrl } from '../src/utils/api';
-import { clearSession, getSession } from '../src/utils/session';
+import { clearSession, getSession, saveSession } from '../src/utils/session';
 
 export default function DashboardScreen() {
     const router = useRouter();
-    const { name: paramName, phone: paramPhone } = useLocalSearchParams();
+    const { name: paramName, phone: paramPhone, latitude, longitude, city, state, country } = useLocalSearchParams();
     const [name, setName] = useState<string>((paramName as string) || '');
     const [phone, setPhone] = useState<string>((paramPhone as string) || '');
     const [images, setImages] = useState<string[]>([]);
     const [asking, setAsking] = useState(false);
     const [answer, setAnswer] = useState<any | null>(null);
     const [extraInfo, setExtraInfo] = useState('');
-    const [location, setLocation] = useState<Location.LocationObject | null>(null);
-    const [address, setAddress] = useState<{ city: string; state: string; country: string } | null>(null);
+
+    // Initialize location/address from params if available
+    const [location, setLocation] = useState<Location.LocationObject | null>(
+        latitude && longitude ? {
+            coords: {
+                latitude: parseFloat(latitude as string),
+                longitude: parseFloat(longitude as string),
+                altitude: null,
+                accuracy: null,
+                altitudeAccuracy: null,
+                heading: null,
+                speed: null
+            },
+            timestamp: Date.now()
+        } : null
+    );
+    const [address, setAddress] = useState<{ city: string; state: string; country: string } | null>(
+        city || country ? {
+            city: (city as string) || '',
+            state: (state as string) || '',
+            country: (country as string) || ''
+        } : null
+    );
 
     useEffect(() => {
-        const loadSession = async () => {
-            if (!name || !phone) {
+        const loadSessionAndLocation = async () => {
+            let sessionLocationFound = false;
+
+            // If we don't have name/phone, we likely need to load session
+            // Or if we have name/phone but NO location, let's check session just in case it has location
+            if (!name || !phone || !location) {
                 try {
                     const session = await getSession();
                     if (session) {
-                        setName(session.name);
-                        setPhone(session.phone);
+                        if (!name) setName(session.name);
+                        if (!phone) setPhone(session.phone);
+
+                        // If we didn't get location from params, try session
+                        if (!location && session.latitude && session.longitude) {
+                            setLocation({
+                                coords: {
+                                    latitude: parseFloat(session.latitude),
+                                    longitude: parseFloat(session.longitude),
+                                    altitude: null,
+                                    accuracy: null,
+                                    altitudeAccuracy: null,
+                                    heading: null,
+                                    speed: null
+                                },
+                                timestamp: Date.now()
+                            });
+                            sessionLocationFound = true;
+                        }
+
+                        if (!address && (session.city || session.country)) {
+                            setAddress({
+                                city: session.city || '',
+                                state: session.state || '',
+                                country: session.country || ''
+                            });
+                        }
                     }
                 } catch (e) {
                     console.error('Failed to load session in dashboard:', e);
                 }
             }
+
+            // Only fetch if we still don't have location
+            if (!location && !latitude && !sessionLocationFound) {
+                await fetchCurrentLocation();
+            }
         };
-        loadSession();
-        fetchCurrentLocation();
+
+        loadSessionAndLocation();
     }, []);
 
     const fetchCurrentLocation = async () => {
         try {
+            console.log('Fetching new location...');
             const { status } = await Location.getForegroundPermissionsAsync();
-            if (status !== 'granted') return;
+            // If not granted, try requesting
+            if (status !== 'granted') {
+                const req = await Location.requestForegroundPermissionsAsync();
+                if (req.status !== 'granted') return;
+            }
 
             const loc = await Location.getCurrentPositionAsync({});
             setLocation(loc);
@@ -56,11 +116,31 @@ export default function DashboardScreen() {
             });
 
             if (geo.length > 0) {
-                setAddress({
+                const newAddress = {
                     city: geo[0].city || geo[0].name || 'Unknown City',
                     state: geo[0].region || 'Unknown State',
                     country: geo[0].country || 'Unknown Country'
-                });
+                };
+                setAddress(newAddress);
+
+                // Need to update session with this new location so we don't fetch again
+                try {
+                    const session = await getSession();
+                    if (session) {
+                        const updatedSession = {
+                            ...session,
+                            latitude: loc.coords.latitude.toString(),
+                            longitude: loc.coords.longitude.toString(),
+                            city: newAddress.city,
+                            state: newAddress.state,
+                            country: newAddress.country
+                        };
+                        await saveSession(updatedSession);
+                        console.log('Session updated with new location');
+                    }
+                } catch (err) {
+                    console.warn('Failed to update session with location', err);
+                }
             }
         } catch (e) {
             console.warn('Location fetch failed:', e);

@@ -6,6 +6,11 @@ export interface UserSession {
     userId: string;
     name: string;
     phone: string;
+    latitude?: string;
+    longitude?: string;
+    city?: string;
+    state?: string;
+    country?: string;
 }
 
 export const saveSession = async (user: UserSession) => {

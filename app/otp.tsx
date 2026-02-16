@@ -63,33 +63,77 @@ export default function OtpScreen() {
         setLoading(true);
 
         try {
-            // Call Backend to Verify OTP & Login
+            // 1. Get Location (Optional but recommended)
+            let locationData = null;
+            let addressData = null;
+
+            try {
+                const { status } = await Location.requestForegroundPermissionsAsync();
+                if (status === 'granted') {
+                    const location = await Location.getCurrentPositionAsync({
+                        accuracy: Location.Accuracy.Balanced,
+                    });
+
+                    locationData = {
+                        latitude: location.coords.latitude,
+                        longitude: location.coords.longitude,
+                    };
+
+                    // Reverse Geocode to get City, State, Country
+                    const addresses = await Location.reverseGeocodeAsync({
+                        latitude: location.coords.latitude,
+                        longitude: location.coords.longitude,
+                    });
+
+                    if (addresses.length > 0) {
+                        const addr = addresses[0];
+                        addressData = {
+                            city: addr.city || addr.subregion,
+                            state: addr.region,
+                            country: addr.country,
+                        };
+                    }
+                }
+            } catch (locError) {
+                console.warn('Location fetch failed:', locError);
+                // Continue without location
+            }
+
+            // 2. Call Backend to Verify OTP & Login with Location Data
             const apiUrl = getApiBaseUrl();
             const response = await axios.post(
                 `${apiUrl}/api/verify-otp`,
-                { name, phone, otp: enteredOtp },
-                { timeout: 5000 }
+                {
+                    name,
+                    phone,
+                    otp: enteredOtp,
+                    location: locationData,
+                    address: addressData
+                },
+                { timeout: 10000 } // Increased timeout for location processing if needed
             );
 
             console.log('Login Result:', response.data);
 
-            // Save session to AsyncStorage
+            // 3. Save session to AsyncStorage including location
+            // The backend returns the full user object with location fields
             const userData = {
                 name: response.data.user.name,
                 userId: response.data.user.id,
-                phone: response.data.user.phone
+                phone: response.data.user.phone,
+                // Add location fields if they exist in the response or fallback to what we just fetched
+                latitude: response.data.user.latitude || locationData?.latitude?.toString(),
+                longitude: response.data.user.longitude || locationData?.longitude?.toString(),
+                city: response.data.user.city || addressData?.city,
+                state: response.data.user.state || addressData?.state,
+                country: response.data.user.country || addressData?.country
             };
-            await saveSession(userData);
 
-            // Request Location Permission
-            const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') {
-                Alert.alert('Permission Required', 'Location access is needed for product verification.');
-            }
+            await saveSession(userData);
 
             router.replace({
                 pathname: '/dashboard',
-                params: userData
+                params: userData as any
             });
 
         } catch (error: any) {
