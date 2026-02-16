@@ -34,6 +34,25 @@ export default function OtpScreen() {
         }
     };
 
+    const handleResend = async () => {
+        setLoading(true);
+        try {
+            const apiUrl = getApiBaseUrl();
+            const response = await axios.post(`${apiUrl}/api/send-otp`, { phone });
+
+            if (response.data.dev_debug_otp) {
+                Alert.alert("Dev Mode", `SMS Failed. OTP is: ${response.data.dev_debug_otp}`);
+            } else {
+                Alert.alert('Success', 'code sent successfully');
+            }
+        } catch (error) {
+            console.error('Resend Failed:', error);
+            Alert.alert('Error', 'Failed to resend code');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleVerify = async () => {
         const enteredOtp = otp.join('');
         if (enteredOtp.length < 6) {
@@ -42,20 +61,13 @@ export default function OtpScreen() {
         }
 
         setLoading(true);
-        // OTP Validation
-        if (enteredOtp !== '123456') {
-            setLoading(false);
-            Alert.alert('Error', 'Invalid verification code. Try again');
-            return;
-        }
 
         try {
-            // Call Backend to Store/Retrieve User
+            // Call Backend to Verify OTP & Login
             const apiUrl = getApiBaseUrl();
-            // We use a timeout to prevent hanging if server is down
             const response = await axios.post(
-                `${apiUrl}/api/login`,
-                { name, phone },
+                `${apiUrl}/api/verify-otp`,
+                { name, phone, otp: enteredOtp },
                 { timeout: 5000 }
             );
 
@@ -82,7 +94,8 @@ export default function OtpScreen() {
 
         } catch (error: any) {
             console.error('Login Failed:', error);
-            Alert.alert('Error', 'Something went wrong, please try again');
+            const msg = error.response?.data?.error || 'Invalid verification code or server error';
+            Alert.alert('Error', msg);
         } finally {
             setLoading(false);
         }
@@ -143,8 +156,8 @@ export default function OtpScreen() {
 
                     <View style={styles.resendContainer}>
                         <Text style={styles.resendText}>Didn't receive the code?</Text>
-                        <TouchableOpacity onPress={() => router.back()}>
-                            <Text style={styles.resendLink}>Go Back</Text>
+                        <TouchableOpacity onPress={handleResend} disabled={loading}>
+                            <Text style={styles.resendLink}>Resend Code</Text>
                         </TouchableOpacity>
                     </View>
                 </LinearGradient>

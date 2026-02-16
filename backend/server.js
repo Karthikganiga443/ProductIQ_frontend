@@ -49,6 +49,16 @@ const initDb = async () => {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS otps (
+        id SERIAL PRIMARY KEY,
+        phone TEXT NOT NULL,
+        otp TEXT NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
     console.log("Database initialized");
   } catch (err) {
     console.error("Database init failed:", err);
@@ -56,6 +66,112 @@ const initDb = async () => {
 };
 
 initDb();
+
+// ================= AUTHKEY.IO =================
+
+const AUTHKEY_API_KEY = process.env.AUTHKEY_API_KEY;
+const AUTHKEY_SENDER_ID = process.env.AUTHKEY_SENDER_ID || "SENDERID";
+const AUTHKEY_COUNTRY_CODE = process.env.AUTHKEY_COUNTRY_CODE || "91";
+
+const sendAuthKeySMS = async (phone, otp) => {
+  if (!AUTHKEY_API_KEY || AUTHKEY_API_KEY === "YOUR_AUTH_KEY") {
+    console.warn("AUTHKEY_API_KEY not set or is default. OTP will be logged to console only.");
+    return false;
+  }
+  
+  // Clean phone number (remove non-digits)
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10); // Last 10 digits for India
+  // TEMPLATE FROM DASHBOARD SCREENSHOT: 
+  // "Use {#otp#} as your OTP to access your {#company#}, OTP is confidential and valid for 5 mins This sms sent by authkey.io"
+  
+  // The exact string that AuthKey expects for DLT matching:
+  // Note the spacing and punctuation must be exact.
+  // "Use 123456 as your OTP to access your ProductIQ, OTP is confidential and valid for 5 mins This sms sent by authkey.io"
+  
+  const companyName = "ProductIQ"; 
+  const defaultTemplate = `Use ${otp} as your OTP to access your ${companyName}, OTP is confidential and valid for 5 mins This sms sent by authkey.io`;
+  
+  // If user has a custom template in ENV that uses {otp}, use it. Otherwise use the default Dashboard one.
+  const envTemplate = process.env.AUTHKEY_DLT_MESSAGE_TEMPLATE;
+  let message = defaultTemplate;
+
+  if (envTemplate && envTemplate.includes("{otp}")) {
+    message = envTemplate.replace("{otp}", otp);
+  }
+
+  console.log("Sending SMS payload:", message);
+
+  // Validate Template ID
+  const dltTemplateId = process.env.AUTHKEY_DLT_TEMPLATE_ID;
+  if (!dltTemplateId || dltTemplateId.length < 5 || dltTemplateId.includes("your_template_id")) {
+      console.warn("=================================================================================");
+      console.warn("WARNING: AUTHKEY_DLT_TEMPLATE_ID is missing or invalid in .env!");
+      console.warn("Cannot use the 'SID' method. Trying generic SMS fallback...");
+      console.warn("=================================================================================");
+  }
+
+  try {
+    // Official Docs Method: using 'sid' and dynamic params
+    // https://api.authkey.io/request?authkey=AUTHKEY&mobile=RecepientMobile&country_code=CountryCode&sid=1001&name=Twinkle&otp=1234
+    
+    // We construct params dynamically
+    const params = new URLSearchParams({
+      authkey: AUTHKEY_API_KEY,
+      mobile: cleanPhone,
+      country_code: AUTHKEY_COUNTRY_CODE,
+      sender: AUTHKEY_SENDER_ID
+    });
+
+    if (dltTemplateId) {
+        // Use SID method (Recommended)
+        params.append("sid", dltTemplateId);
+        params.append("otp", otp);
+        params.append("company", "ProductIQ"); // Dynamic value for {#company#}
+        console.log(`Sending SMS via SID ${dltTemplateId} with OTP ${otp}`);
+    } else {
+        // Fallback to 'sms' message string if no SID
+        // Just in case user removed it
+        const companyName = "ProductIQ";
+        const message = `Use ${otp} as your OTP to access your ${companyName}, OTP is confidential and valid for 5 mins This sms sent by authkey.io`;
+        params.append("sms", message);
+        console.log("Sending SMS payload (fallback):", message);
+    }
+    
+    // Debug URL (hide key)
+    // console.log(`AuthKey URL: ${url.replace(AUTHKEY_API_KEY, "KEY")}`);
+
+    const url = `https://api.authkey.io/request?${params.toString()}`;
+    
+    const response = await fetch(url, {
+      method: "GET"
+    });
+    
+    const text = await response.text();
+    console.log("AuthKey Response:", text);
+
+    // Parse response
+    let sent = false;
+    if (text && text.toLowerCase().includes("submitted successfully")) {
+        sent = true;
+    } else {
+        try {
+            const json = JSON.parse(text);
+            if (json.Message === "Submitted Successfully") sent = true;
+        } catch(e) {}
+    }
+
+    if (!sent) {
+         console.warn("AuthKey SMS might have failed:", text);
+    }
+
+    return sent;
+  } catch (error) {
+    console.error("AuthKey Error:", error);
+    return false;
+  }
+};
+
+
 
 // ================= COHERE =================
 
@@ -67,9 +183,111 @@ if (!COHERE_API_KEY) {
 
 // ================= LOGIN =================
 
+// ================= LOGIN & OTP =================
+
+// Generate and Send OTP
+app.post("/api/send-otp", async (req, res) => {
+  const { phone } = req.body;
+  if (!phone) return res.status(400).json({ error: "Phone number required" });
+
+  try {
+    // Generate 6 digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes expiry
+
+    // Save to DB (invalidate old OTPs for this phone technically not needed if we just check latest, but good practice to cleanup)
+    // For simplicity, we just insert. We can have a cleanup job or check valid one in verify.
+    await pool.query(
+      "INSERT INTO otps (phone, otp, expires_at) VALUES ($1, $2, $3)",
+      [phone, otp, expiresAt]
+    );
+
+    console.log(`Generated OTP for ${phone}: ${otp}`); // For debugging
+
+    // Send via AuthKey
+    const sentSMS = await sendAuthKeySMS(phone, otp);
+
+    // Even if sending fails (e.g. invalid key), we allow it for dev testing if monitored via console
+    // In prod, you might want to return error if sent === false
+    
+    const methods = [];
+    if (sentSMS) methods.push("SMS");
+
+    res.json({ 
+      message: "OTP sent successfully", 
+      dev_note: methods.length > 0 ? `Sent via ${methods.join(" & ")}` : "Check server logs for OTP" 
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Failed to send OTP" });
+  }
+});
+
+// Verify OTP and Login/Signup
+app.post("/api/verify-otp", async (req, res) => {
+  const { phone, otp, name } = req.body;
+
+  if (!phone || !otp) {
+    return res.status(400).json({ error: "Phone and OTP required" });
+  }
+
+  try {
+    // Check if OTP exists and is valid (not expired)
+    const otpRes = await pool.query(
+      "SELECT * FROM otps WHERE phone = $1 AND otp = $2 AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
+      [phone, otp]
+    );
+
+    if (otpRes.rows.length === 0) {
+      return res.status(400).json({ error: "Invalid or expired OTP" });
+    }
+
+    // OTP Valid - Proceed to Login/Signup logic
+    // Delete used OTP
+    await pool.query("DELETE FROM otps WHERE id = $1", [otpRes.rows[0].id]);
+
+    // Check user
+    const existing = await pool.query(
+      "SELECT * FROM users WHERE phone=$1",
+      [phone]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.json({
+        message: "Login successful",
+        user: existing.rows[0],
+        isNew: false,
+      });
+    }
+
+    // Create user if not exists
+    // Name is optional here if existing, but required for new.
+    // If name not provided for new user, we might retain 'User' or error.
+    const userName = name || "User"; 
+
+    const created = await pool.query(
+      "INSERT INTO users(name, phone) VALUES($1,$2) RETURNING *",
+      [userName, phone]
+    );
+
+    return res.status(201).json({
+      message: "User created",
+      user: created.rows[0],
+      isNew: true,
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Verification failed" });
+  }
+});
+
+// Legacy/Direct Login (Optional: keep for dev bypass if needed, or remove)
 app.post("/api/login", async (req, res) => {
   const { name, phone } = req.body;
-
+  // ... (keeping existing logic for backward compatibility if needed, or can be removed)
+  // For this task, we can keep it as a fallback or just use it internally.
+  // Actually, let's leave it as is, but the frontend will use verify-otp now.
   if (!name || !phone) {
     return res.status(400).json({ error: "Name and phone required" });
   }

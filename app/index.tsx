@@ -1,9 +1,11 @@
+import axios from 'axios';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from '../src/styles/login.styles';
+import { getApiBaseUrl } from '../src/utils/api';
 import { getSession } from '../src/utils/session';
 
 export default function EntryPoint() {
@@ -171,10 +173,14 @@ function LoginScreen() {
         const fullPhone = `${countryCode} ${phone}`;
 
         setLoading(true);
-        // Simulate API call delay
-        setTimeout(() => {
-            setLoading(false);
-            // Navigate to OTP screen
+        try {
+            const apiUrl = getApiBaseUrl();
+            const response = await axios.post(`${apiUrl}/api/send-otp`, { phone: fullPhone });
+
+            if (response.data.dev_debug_otp) {
+                Alert.alert("Dev Mode", `SMS Failed (Account Limit). OTP is: ${response.data.dev_debug_otp}`);
+            }
+
             router.push({
                 pathname: '/otp',
                 params: {
@@ -182,7 +188,12 @@ function LoginScreen() {
                     phone: fullPhone
                 }
             });
-        }, 1000); // 1 second delay to simulate network
+        } catch (error) {
+            console.error('Failed to send OTP:', error);
+            Alert.alert('Error', 'Failed to send OTP. Please check your connection or try again.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     const renderCountryItem = ({ item }: { item: typeof COUNTRIES[0] }) => (
