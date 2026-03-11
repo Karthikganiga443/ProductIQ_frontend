@@ -265,7 +265,7 @@ export default function DashboardScreen() {
     };
 
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#0f172a' }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 style={{ flex: 1 }}
@@ -284,7 +284,7 @@ export default function DashboardScreen() {
                             </TouchableOpacity>
                         </View>
                         <View style={styles.locationTag}>
-                            <Ionicons name="location" size={12} color="#38bdf8" />
+                            <Ionicons name="location" size={12} color="#2563eb" />
                             <Text style={styles.locationText}>
                                 {address ? `${address.city}, ${address.country}` : 'Fetching address...'}
                             </Text>
@@ -358,7 +358,7 @@ export default function DashboardScreen() {
                                     disabled={asking}
                                 >
                                     {asking ? (
-                                        <ActivityIndicator color="#0f172a" />
+                                        <ActivityIndicator color="#ffffff" />
                                     ) : (
                                         <Text style={styles.cameraButtonText}>Ask About All Photos</Text>
                                     )}
@@ -378,7 +378,7 @@ export default function DashboardScreen() {
                                         <Text style={styles.descriptionTitle}>{answer.product_description.name}</Text>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                                             <Text style={{ color: '#94a3b8', fontSize: 13 }}>{answer.product_description.brand} • </Text>
-                                            <Text style={{ color: '#38bdf8', fontSize: 13, fontWeight: '600' }}>{answer.product_description.category}</Text>
+                                            <Text style={{ color: '#2563eb', fontSize: 13, fontWeight: '700' }}>{answer.product_description.category}</Text>
                                         </View>
 
                                         <Text style={styles.descriptionSubTitle}>Why Buy This Product?</Text>

@@ -146,13 +146,13 @@ export default function OtpScreen() {
     };
 
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#0f172a' }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 style={styles.container}
             >
                 <LinearGradient
-                    colors={['#0f172a', '#1e293b', '#0f172a']}
+                    colors={['#f0f4f8', '#e2e8f0', '#f0f4f8']}
                     style={styles.gradient}
                 >
                     <View style={styles.headerContainer}>
@@ -185,7 +185,7 @@ export default function OtpScreen() {
                         disabled={loading}
                     >
                         <LinearGradient
-                            colors={['#38bdf8', '#0284c7']}
+                            colors={['#2563eb', '#1d4ed8']} // Royal blue from logo
                             style={styles.buttonGradient}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 0 }}

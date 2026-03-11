@@ -88,9 +88,9 @@ export default function EntryPoint() {
 
     if (showSplash) {
         return (
-            <SafeAreaView style={{ flex: 1, backgroundColor: '#0f172a' }}>
+            <SafeAreaView style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
                 <LinearGradient
-                    colors={['#0f172a', '#1e293b', '#0f172a']}
+                    colors={['#f0f4f8', '#e2e8f0', '#f0f4f8']}
                     style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
                 >
                     <Animated.View style={{
@@ -102,12 +102,16 @@ export default function EntryPoint() {
                             width: 100,
                             height: 100,
                             borderRadius: 50,
-                            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                            backgroundColor: '#ffffff',
                             justifyContent: 'center',
                             alignItems: 'center',
                             marginBottom: 40,
-                            borderWidth: 2,
-                            borderColor: 'rgba(56, 189, 248, 0.5)',
+                            borderWidth: 3,
+                            borderColor: '#2563eb', // Royal blue from logo
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: 4 },
+                            shadowOpacity: 0.15,
+                            elevation: 5,
                             overflow: 'hidden'
                         }}>
                             <Image
@@ -210,14 +214,14 @@ function LoginScreen() {
     );
 
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#0f172a' }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 style={styles.container}
             >
                 <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
                     <LinearGradient
-                        colors={['#0f172a', '#1e293b', '#0f172a']}
+                        colors={['#f0f4f8', '#e2e8f0', '#f0f4f8']}
                         style={styles.gradient}
                     >
                         <View style={styles.headerContainer}>
@@ -225,12 +229,16 @@ function LoginScreen() {
                                 width: 60,
                                 height: 60,
                                 borderRadius: 30,
-                                backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                backgroundColor: '#ffffff',
                                 justifyContent: 'center',
                                 alignItems: 'center',
                                 marginBottom: 20,
-                                borderWidth: 1,
-                                borderColor: 'rgba(56, 189, 248, 0.3)',
+                                borderWidth: 2,
+                                borderColor: '#2563eb', // Royal blue from logo
+                                shadowColor: '#000',
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: 0.1,
+                                elevation: 3,
                                 overflow: 'hidden'
                             }}>
                                 <Image
@@ -281,7 +289,7 @@ function LoginScreen() {
                                 disabled={loading}
                             >
                                 <LinearGradient
-                                    colors={['#38bdf8', '#0284c7']}
+                                    colors={['#2563eb', '#1d4ed8']} // Royal blue from logo - matching brand
                                     style={styles.buttonGradient}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 0 }}

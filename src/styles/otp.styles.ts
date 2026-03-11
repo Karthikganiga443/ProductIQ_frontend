@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 export const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0f172a',
+        backgroundColor: '#f8fafc',
     },
     gradient: {
         flex: 1,
@@ -17,12 +17,12 @@ export const styles = StyleSheet.create({
     title: {
         fontSize: 28,
         fontWeight: '800',
-        color: '#ffffff',
+        color: '#0f172a',
         textAlign: 'center',
     },
     subtitle: {
         fontSize: 16,
-        color: '#94a3b8',
+        color: '#64748b',
         marginTop: 12,
         textAlign: 'center',
         lineHeight: 24,
@@ -35,39 +35,49 @@ export const styles = StyleSheet.create({
     otpInput: {
         width: 50,
         height: 65,
-        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        backgroundColor: '#ffffff',
         borderRadius: 12,
         borderWidth: 2,
-        borderColor: 'rgba(255, 255, 255, 0.1)',
-        color: '#ffffff',
+        borderColor: '#e2e8f0',
+        color: '#0f172a',
         fontSize: 24,
         fontWeight: '700',
         textAlign: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        elevation: 1,
     },
     button: {
         borderRadius: 16,
         overflow: 'hidden',
+        shadowColor: '#2563eb', // Royal blue from logo
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 5,
     },
     buttonGradient: {
-        padding: 18,
+        padding: 20,
         alignItems: 'center',
         justifyContent: 'center',
     },
     buttonText: {
         color: '#ffffff',
         fontSize: 18,
-        fontWeight: '700',
+        fontWeight: '800',
+        letterSpacing: 0.5,
     },
     resendContainer: {
         marginTop: 32,
         alignItems: 'center',
     },
     resendText: {
-        color: '#64748b',
+        color: '#475569',
         fontSize: 14,
     },
     resendLink: {
-        color: '#38bdf8',
+        color: '#2563eb', // Royal blue from logo
         fontWeight: '600',
         marginTop: 8,
     },
