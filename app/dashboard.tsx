@@ -21,6 +21,12 @@ export default function DashboardScreen() {
     const [asking, setAsking] = useState(false);
     const [answer, setAnswer] = useState<any | null>(null);
     const [extraInfo, setExtraInfo] = useState('');
+    const [productName, setProductName] = useState('');
+    const [brand, setBrand] = useState('');
+    const [category, setCategory] = useState('');
+    const [volumeSize, setVolumeSize] = useState('');
+    const [packagingType, setPackagingType] = useState('');
+    const [showResults, setShowResults] = useState<boolean>(false);
 
     // Initialize location/address from params if available
     const [location, setLocation] = useState<Location.LocationObject | null>(
@@ -218,6 +224,11 @@ export default function DashboardScreen() {
                 {
                     imageDataUrls,
                     extraInfo,
+                    productName,
+                    brand,
+                    category,
+                    volumeSize,
+                    packagingType,
                     location: location ? { latitude: location.coords.latitude, longitude: location.coords.longitude } : null,
                     address
                 },
@@ -234,7 +245,35 @@ export default function DashboardScreen() {
 
             try {
                 const parsed = JSON.parse(resultText);
+                
+                console.log('[Dashboard] Raw parsed response:', parsed);
+                console.log('[Dashboard] product_description:', parsed.product_description);
+                console.log('[Dashboard] market_comparison:', parsed.market_comparison);
+                console.log('[Dashboard] products array:', parsed.market_comparison?.products);
+                console.log('[Dashboard] dynamic_headers:', parsed.market_comparison?.dynamic_headers);
+                
                 setAnswer(parsed);
+
+                // Validate the response structure before saving
+                if (!parsed.product_description) {
+                    console.error('Missing product_description in response');
+                }
+                if (!parsed.market_comparison) {
+                    console.error('Missing market_comparison in response');
+                }
+                if (!parsed.market_comparison?.products || parsed.market_comparison.products.length === 0) {
+                    console.warn('Empty or missing products array in market_comparison');
+                }
+                if (!parsed.market_comparison?.dynamic_headers || parsed.market_comparison.dynamic_headers.length === 0) {
+                    console.warn('Empty or missing dynamic_headers array in market_comparison');
+                }
+                
+                if (parsed.product_description && parsed.market_comparison) {
+                    console.log('[Dashboard] Analysis successful - structure valid');
+                } else {
+                    console.error('[Dashboard] Analysis result may be incomplete');
+                    Alert.alert('Warning', 'Analysis result may be incomplete. Check console for details.');
+                }
 
                 // Save to DB with location and address
                 const apiUrl = getApiBaseUrl();
@@ -252,9 +291,17 @@ export default function DashboardScreen() {
                     analysisResult: parsed
                 });
 
-            } catch (parseError) {
+                // Show results screen
+                setShowResults(true);
+
+            } catch (parseError: any) {
                 console.error('JSON Parse Error/Save Error:', parseError);
-                setAnswer({ raw: resultText });
+                console.error('Raw response text:', resultText);
+                setAnswer({ 
+                    raw: resultText,
+                    error: 'Failed to parse analysis result. Please try again.'
+                });
+                Alert.alert('Error', 'Could not parse analysis results. Please check logs.');
             }
         } catch (e: any) {
             console.error('Analyze/Save failed:', e);
@@ -271,100 +318,28 @@ export default function DashboardScreen() {
                 style={{ flex: 1 }}
             >
                 <View style={styles.container}>
-                    <View style={styles.header}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Text style={styles.welcomeText}>
-                                Hello, <Text style={styles.userName}>{name || 'User'}</Text> 👋
-                            </Text>
-                            <TouchableOpacity
-                                style={styles.logoutButtonSmall}
-                                onPress={handleLogout}
-                            >
-                                <Ionicons name="log-out-outline" size={20} color="#ef4444" />
-                            </TouchableOpacity>
-                        </View>
-                        <View style={styles.locationTag}>
-                            <Ionicons name="location" size={12} color="#2563eb" />
-                            <Text style={styles.locationText}>
-                                {address ? `${address.city}, ${address.country}` : 'Fetching address...'}
-                            </Text>
-                        </View>
-                    </View>
-
-                    <ScrollView
-                        style={styles.content}
-                        contentContainerStyle={{ paddingBottom: 60 }}
-                        keyboardShouldPersistTaps="handled"
-                    >
-                        <TouchableOpacity style={styles.cameraButton} onPress={takePhoto}>
-                            <Ionicons name="camera" size={24} color="#0f172a" />
-                            <Text style={styles.cameraButtonText}>Take New Photo</Text>
-                        </TouchableOpacity>
-
-                        <Text style={styles.sectionTitle}>Your Gallery ({images.length})</Text>
-
-                        {images.length === 0 ? (
-                            <View style={styles.emptyState}>
-                                <Ionicons name="images-outline" size={48} color="#334155" />
-                                <Text style={styles.emptyStateText}>
-                                    No photos yet.{'\n'}Tap the button above to capture one!
-                                </Text>
-                            </View>
-                        ) : (
-                            <View style={styles.imageGrid}>
-                                {images.map((uri, index) => (
-                                    <View key={index} style={styles.imageWrapper}>
-                                        <Image
-                                            source={{ uri }}
-                                            style={styles.capturedImage}
-                                            contentFit="contain"
-                                            transition={1000}
-                                        />
-
-                                        <TouchableOpacity
-                                            style={{
-                                                position: 'absolute',
-                                                top: 6,
-                                                right: 6,
-                                                paddingVertical: 4,
-                                                paddingHorizontal: 8,
-                                                borderRadius: 999,
-                                                backgroundColor: 'rgba(15,23,42,0.8)',
-                                            }}
-                                            onPress={() => deleteImage(uri)}
-                                        >
-                                            <Text style={{ color: '#fecaca', fontSize: 12, fontWeight: '600' }}>Delete</Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                ))}
-                            </View>
-                        )}
-
-                        {images.length > 0 && (
-                            <View style={{ marginTop: 24 }}>
-                                <Text style={styles.inputLabel}>Additional Info (Optional)</Text>
-                                <TextInput
-                                    style={styles.extraInfoInput}
-                                    placeholder="e.g. This is a limited edition version, or focus on durability..."
-                                    placeholderTextColor="#64748b"
-                                    multiline
-                                    numberOfLines={3}
-                                    value={extraInfo}
-                                    onChangeText={setExtraInfo}
-                                />
+                    {/* Results Screen */}
+                    {showResults && answer ? (
+                        <View style={{ flex: 1 }}>
+                            {/* Back Arrow Header */}
+                            <View style={[styles.header, { borderBottomWidth: 1, borderBottomColor: '#e2e8f0', paddingBottom: 12 }]}>
                                 <TouchableOpacity
-                                    style={[styles.cameraButton, { marginTop: 12 }]}
-                                    onPress={askAboutAll}
-                                    disabled={asking}
+                                    onPress={() => setShowResults(false)}
+                                    style={{ flexDirection: 'row', alignItems: 'center' }}
                                 >
-                                    {asking ? (
-                                        <ActivityIndicator color="#ffffff" />
-                                    ) : (
-                                        <Text style={styles.cameraButtonText}>Ask About All Photos</Text>
-                                    )}
+                                    <Ionicons name="arrow-back" size={24} color="#2563eb" />
+                                    <Text style={{ fontSize: 18, fontWeight: '600', color: '#0f172a', marginLeft: 8 }}>
+                                        Back to Gallery
+                                    </Text>
                                 </TouchableOpacity>
                             </View>
-                        )}
+
+                            <ScrollView
+                                style={styles.content}
+                                contentContainerStyle={{ paddingBottom: 60 }}
+                                keyboardShouldPersistTaps="handled"
+                            >
+                                {/* Analysis Results Only */}
 
                         {answer && (
                             <View style={styles.aiCard}>
@@ -403,7 +378,10 @@ export default function DashboardScreen() {
                                     <Text style={styles.aiSubtitle}>Comparing with top competitors in India</Text>
                                 </View>
 
-                                {answer.market_comparison ? (
+                                {answer.market_comparison && 
+                                 answer.market_comparison.dynamic_headers && 
+                                 answer.market_comparison.products && 
+                                 answer.market_comparison.products.length > 0 ? (
                                     <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.tableScrollView}>
                                         <View style={styles.tableContainer}>
                                             {/* Legend Column */}
@@ -468,7 +446,53 @@ export default function DashboardScreen() {
                                     </ScrollView>
                                 ) : (
                                     <View style={{ padding: 20 }}>
-                                        <Text style={{ color: '#334155' }}>{answer.raw || JSON.stringify(answer)}</Text>
+                                        {answer.error ? (
+                                            <Text style={{ color: '#ef4444', fontWeight: '600', marginBottom: 10 }}>{answer.error}</Text>
+                                        ) : null}
+                                        
+                                        {!answer.market_comparison ? (
+                                            <Text style={{ color: '#334155', fontSize: 14, marginBottom: 10 }}>
+                                                ⚠️ Market comparison data is missing
+                                            </Text>
+                                        ) : !answer.market_comparison.products || answer.market_comparison.products.length === 0 ? (
+                                            <Text style={{ color: '#f59e0b', fontSize: 14, marginBottom: 10 }}>
+                                                ⚠️ No products found in comparison. The AI may not have returned competitor data.
+                                            </Text>
+                                        ) : null}
+                                        
+                                        {answer.raw ? (
+                                            <>
+                                                <Text style={{ color: '#334155', fontSize: 12, marginBottom: 5 }}>Raw Response:</Text>
+                                                <View style={{ 
+                                                    backgroundColor: '#f1f5f9', 
+                                                    padding: 10, 
+                                                    borderRadius: 8,
+                                                    maxHeight: 200,
+                                                    overflow: 'scroll'
+                                                }}>
+                                                    <Text style={{ color: '#334155', fontSize: 11 }}>
+                                                        {answer.raw.substring(0, 1000)}...
+                                                    </Text>
+                                                </View>
+                                            </>
+                                        ) : (
+                                            <Text style={{ color: '#334155' }}>No analysis data available</Text>
+                                        )}
+                                        
+                                        <View style={{ marginTop: 15, padding: 10, backgroundColor: '#e0f2fe', borderRadius: 8 }}>
+                                            <Text style={{ color: '#0369a1', fontSize: 12, fontWeight: '600' }}>
+                                                ℹ️ Expected Format:
+                                            </Text>
+                                            <Text style={{ color: '#0369a1', fontSize: 11, marginTop: 5 }}>
+                                                • product_description (name, brand, category)
+                                            </Text>
+                                            <Text style={{ color: '#0369a1', fontSize: 11 }}>
+                                                • market_comparison.dynamic_headers (array of column names)
+                                            </Text>
+                                            <Text style={{ color: '#0369a1', fontSize: 11 }}>
+                                                • market_comparison.products (array of 10-20 products)
+                                            </Text>
+                                        </View>
                                     </View>
                                 )}
 
@@ -497,7 +521,155 @@ export default function DashboardScreen() {
                                 </View>
                             </View>
                         )}
-                    </ScrollView>
+                            </ScrollView>
+                        </View>
+                    ) : (
+                        /* Gallery Screen */
+                        <View style={{ flex: 1 }}>
+                            <View style={styles.header}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={styles.welcomeText}>
+                                        Hello, <Text style={styles.userName}>{name || 'User'}</Text> 👋
+                                    </Text>
+                                    <TouchableOpacity
+                                        style={styles.logoutButtonSmall}
+                                        onPress={handleLogout}
+                                    >
+                                        <Ionicons name="log-out-outline" size={20} color="#ef4444" />
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={styles.locationTag}>
+                                    <Ionicons name="location" size={12} color="#2563eb" />
+                                    <Text style={styles.locationText}>
+                                        {address ? `${address.city}, ${address.country}` : 'Fetching address...'}
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <ScrollView
+                                style={styles.content}
+                                contentContainerStyle={{ paddingBottom: 60 }}
+                                keyboardShouldPersistTaps="handled"
+                            >
+                                <TouchableOpacity style={styles.cameraButton} onPress={takePhoto}>
+                                    <Ionicons name="camera" size={24} color="#0f172a" />
+                                    <Text style={styles.cameraButtonText}>Take New Photo</Text>
+                                </TouchableOpacity>
+
+                                <Text style={styles.sectionTitle}>Your Gallery ({images.length})</Text>
+
+                                {images.length === 0 ? (
+                                    <View style={styles.emptyState}>
+                                        <Ionicons name="images-outline" size={48} color="#334155" />
+                                        <Text style={styles.emptyStateText}>
+                                            No photos yet.{'\n'}Tap the button above to capture one!
+                                        </Text>
+                                    </View>
+                                ) : (
+                                    <View style={styles.imageGrid}>
+                                        {images.map((uri, index) => (
+                                            <View key={index} style={styles.imageWrapper}>
+                                                <Image
+                                                    source={{ uri }}
+                                                    style={styles.capturedImage}
+                                                    contentFit="contain"
+                                                    transition={1000}
+                                                />
+
+                                                <TouchableOpacity
+                                                    style={{
+                                                        position: 'absolute',
+                                                        top: 6,
+                                                        right: 6,
+                                                        paddingVertical: 4,
+                                                        paddingHorizontal: 8,
+                                                        borderRadius: 999,
+                                                        backgroundColor: 'rgba(15,23,42,0.8)',
+                                                    }}
+                                                    onPress={() => deleteImage(uri)}
+                                                >
+                                                    <Text style={{ color: '#fecaca', fontSize: 12, fontWeight: '600' }}>Delete</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        ))}
+                                    </View>
+                                )}
+
+                                {images.length > 0 && (
+                                    <View style={{ marginTop: 24 }}>
+                                        <Text style={styles.sectionTitle}>Product Details (Optional)</Text>
+                                        
+                                        <Text style={styles.inputLabel}>Product Name</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. Premium Dark Chocolate"
+                                            placeholderTextColor="#64748b"
+                                            value={productName}
+                                            onChangeText={setProductName}
+                                        />
+
+                                        <Text style={styles.inputLabel}>Brand</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. Cadbury"
+                                            placeholderTextColor="#64748b"
+                                            value={brand}
+                                            onChangeText={setBrand}
+                                        />
+
+                                        <Text style={styles.inputLabel}>Category</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. Confectionery"
+                                            placeholderTextColor="#64748b"
+                                            value={category}
+                                            onChangeText={setCategory}
+                                        />
+
+                                        <Text style={styles.inputLabel}>Volume / Size</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. 500ml, 250g, 750ml"
+                                            placeholderTextColor="#64748b"
+                                            value={volumeSize}
+                                            onChangeText={setVolumeSize}
+                                        />
+
+                                        <Text style={styles.inputLabel}>Packaging Type</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. Bottle, Can, Tetra Pack, Box"
+                                            placeholderTextColor="#64748b"
+                                            value={packagingType}
+                                            onChangeText={setPackagingType}
+                                        />
+
+                                        <Text style={styles.inputLabel}>Additional Info (Optional)</Text>
+                                        <TextInput
+                                            style={styles.extraInfoInput}
+                                            placeholder="e.g. This is a limited edition version, or focus on durability..."
+                                            placeholderTextColor="#64748b"
+                                            multiline
+                                            numberOfLines={3}
+                                            value={extraInfo}
+                                            onChangeText={setExtraInfo}
+                                        />
+                                        <TouchableOpacity
+                                            style={[styles.cameraButton, { marginTop: 12 }]}
+                                            onPress={askAboutAll}
+                                            disabled={asking}
+                                        >
+                                            {asking ? (
+                                                <ActivityIndicator color="#ffffff" />
+                                            ) : (
+                                                <Text style={styles.cameraButtonText}>Ask About All Photos</Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
+                            </ScrollView>
+                        </View>
+                    )}
                 </View>
             </KeyboardAvoidingView>
         </SafeAreaView>
